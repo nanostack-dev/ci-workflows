@@ -6,7 +6,7 @@
 - **Impact:** 1 dev org stayed live for 4 h 49 min. Prod had 0 errors. Customers saw 0 errors.
 - **Cause:** A request timeout stopped the `cleanup-org` function call of one gate flow. The gate leak filter selected only `request` nodes, and cleanups are function nodes since 2026-11-21.
 - **Fix:** The routine deleted the org at 00:33Z on 2026-11-30. ci-workflows#64 makes the gate report every `always` node except waits.
-- **Still open:** A4: infra will find why the runner path to the Cloudflare edge stalls (human, 2026-12-07, row 70 A5).
+- **Still open:** A4: infra will find why the runner path to the Cloudflare edge stalls (human, due 2026-11-27, overdue, row 70 A5).
 
 ```mermaid
 flowchart LR
@@ -82,7 +82,7 @@ A temporary flow deleted the org (GET 200, DELETE 204, GET 404) at 00:33:03Z. ci
 | 00:33:03 | T+4h 48m | **Temp flow deletes the org (DELETE 204)** |
 | 00:33:04 | T+4h 48m | **GET on the org answers 404** |
 | 00:36:47 | T+4h 52m | **Older leak `epcur-collections` (2026-11-20) deleted** |
-| ~01:00 | T+5h 15m | **ci-workflows#64 merged: filter selects all but waits** ([link](https://github.com/nanostack-dev/ci-workflows/pull/64)) |
+| 00:41:55 | T+4h 57m | **ci-workflows#64 merged: filter selects all but waits** ([link](https://github.com/nanostack-dev/ci-workflows/pull/64)) |
 
 ## Root cause analysis: the five whys
 
@@ -122,7 +122,7 @@ flowchart TD
 - **Problem:** A throwaway Anchor org stayed live on the shared dev product for 4 h 49 min after a green gate that reported no leak
   - **Why?** The `cleanup-org` call of `eff9d23c` timed out before its DELETE reached Anchor _Evidence: Gate log 19:48:30Z `Node Delete throwaway organization (cleanup-org) failed: Request to apidev.tryanchor.dev timed out`; no Anchor DELETE line for the org before 00:33Z_
     - **Why?** Requests from the gate runner to the dev Anchor edge stalled for about a minute; 3 flows failed, Anchor itself logged no error _Evidence: Anchor dev logged normal traffic 19:44-19:52Z; one DELETE landed 204 with its response lost_
-      - **Why?** The runner path to the Cloudflare edge stalls or resets now and then, and a stalled DELETE without a response is not replayed _Evidence: Ledger row 70 (gate transport resets), 11 recurrences since 2026-11-05_
+      - **Why?** The runner path to the Cloudflare edge stalls or resets now and then, and a stalled DELETE without a response is not replayed _Evidence: Ledger row 70 (gate transport resets): recurrences logged since 2026-11-05_
         - **Why?** The cause of the runner-to-edge stalls is unknown and owned by infra (row 70 A5); the gate can only rerun and report → **Root cause R2** (fixed by A4)
   - **Why so bad?** The gate did not report the failed cleanup, so the org stayed until the routine's next run _Evidence: Gate TRANSPORT-LEAK lines name only `ce39b646` request nodes; `run_suites.sh` GATE-LEAK names `eff9d23c` and `1342edd0` cleanup-org_
     - **Why?** The gate leak filter selects `always` nodes with `.type == "request"`; `cleanup-org` is a `module` node _Evidence: ci-workflows `echopoint-test.yml` line 216 before #64; flow exports of eff9d23c, 1342edd0, ce39b646 show `cleanup-org module always`_
@@ -166,7 +166,7 @@ flowchart TD
 | A1 | Gate TRANSPORT-LEAK selects every `always` node except `webhook_wait`/`email_wait` | prevent | Nanostack routine (echopoint-investigation) | 2026-11-30 | done | [ci-workflows#64](https://github.com/nanostack-dev/ci-workflows/pull/64) | R1 |
 | A2 | `run_suites.sh` prints GATE-LEAK-FILTER-DRIFT when the gate filter misses a function cleanup in a fixture | detect | Nanostack routine (echopoint-investigation) | 2026-11-30 | done |  | R1 |
 | A3 | ci-workflows AGENTS.md line: keep the leak report on every resource-owning node and test filter edits on a real export | process | Nanostack routine (echopoint-investigation) | 2026-11-30 | done | [ci-workflows#64](https://github.com/nanostack-dev/ci-workflows/pull/64) | R1 |
-| A4 | Find why the gate runner path to the Cloudflare edge stalls or resets (row 70 A5) | prevent | infra maintainers (human) | 2026-12-07 | open |  | R2 |
+| A4 | Find why the gate runner path to the Cloudflare edge stalls or resets (row 70 A5; overdue since 2026-11-27) | prevent | infra maintainers (human) | 2026-11-27 | open |  | R2 |
 
 ## Responders
 

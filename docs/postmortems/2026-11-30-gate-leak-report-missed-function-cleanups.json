@@ -14,7 +14,7 @@
     "impact": "1 dev org stayed live for 4 h 49 min. Prod had 0 errors. Customers saw 0 errors.",
     "cause": "A request timeout stopped the `cleanup-org` function call of one gate flow. The gate leak filter selected only `request` nodes, and cleanups are function nodes since 2026-11-21.",
     "fix": "The routine deleted the org at 00:33Z on 2026-11-30. ci-workflows#64 makes the gate report every `always` node except waits.",
-    "open": "A4: infra will find why the runner path to the Cloudflare edge stalls (human, 2026-12-07, row 70 A5)."
+    "open": "A4: infra will find why the runner path to the Cloudflare edge stalls (human, due 2026-11-27, overdue, row 70 A5)."
   },
   "impact": {
     "text": "Dev only. One throwaway Anchor org (`org_3MnLUzwT…`) stayed live on the shared Nanostack dev product, and Echopoint's hourly license sync kept posting usage for it. Its product key was already deleted. Prod and customers saw nothing. A second leaked org from 2026-11-20 (`epcur-collections-…`) was found by the same check and deleted too.",
@@ -111,8 +111,7 @@
         "label": "Older leak `epcur-collections` (2026-11-20) deleted"
       },
       {
-        "t": "2026-11-30T01:00:00Z",
-        "approx": true,
+        "t": "2026-11-30T00:41:55Z",
         "kind": "followup",
         "label": "ci-workflows#64 merged: filter selects all but waits",
         "link": "https://github.com/nanostack-dev/ci-workflows/pull/64"
@@ -132,7 +131,7 @@
             "because": [
               {
                 "text": "The runner path to the Cloudflare edge stalls or resets now and then, and a stalled DELETE without a response is not replayed",
-                "evidence": "Ledger row 70 (gate transport resets), 11 recurrences since 2026-11-05",
+                "evidence": "Ledger row 70 (gate transport resets): recurrences logged since 2026-11-05",
                 "because": [
                   {
                     "id": "R2",
@@ -245,10 +244,10 @@
     },
     {
       "id": "A4",
-      "what": "Find why the gate runner path to the Cloudflare edge stalls or resets (row 70 A5)",
+      "what": "Find why the gate runner path to the Cloudflare edge stalls or resets (row 70 A5; overdue since 2026-11-27)",
       "type": "prevent",
       "owner": "infra maintainers (human)",
-      "due": "2026-12-07",
+      "due": "2026-11-27",
       "status": "open",
       "fixes": [
         "R2"
