@@ -7,6 +7,7 @@ Read [CONTEXT.md](CONTEXT.md) and [docs/README.md](docs/README.md). Before chang
 - Keep deploy execution, preview resources and environment-specific secret orchestration in the caller/control-plane repository. This repository accepts explicit inputs and secrets.
 - Preserve reusable input/output contracts and public-safe defaults. A caller can be independently cloned; workflow reuse is a declared GitHub dependency, not a sibling filesystem requirement.
 - Treat change-detection outputs as verification and deploy gates: a push diffs from the last green commit (`last-success-sha.yml` into detect-changes' `base_sha`), and an unresolved comparison verifies every surface ([postmortem](docs/postmortems/2026-11-25-per-push-diff-stranded-backend.md)).
+- Keep the echopoint gate's TRANSPORT-LEAK report on every `always` node that can own a resource (requests and function calls such as `Delete throwaway organization`; waits own nothing), and test a filter edit on a real flow export before merging, because the gates call `@main` ([postmortem](docs/postmortems/2026-11-30-gate-leak-report-missed-function-cleanups.md)).
 - Self-hosted runner diagnosis starts at [runner flakes](docs/self-hosted-runner-flakes.md).
 - Read the caller's exact workflow/ref when assessing behavior; changes used at `@main` can affect consumers immediately.
 
