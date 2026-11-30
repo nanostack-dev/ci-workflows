@@ -5,7 +5,9 @@
   "date": "2026-11-29",
   "severity": "SEV4",
   "status": "draft",
-  "authors": ["Nanostack routine (echopoint-investigation)"],
+  "authors": [
+    "Nanostack routine (echopoint-investigation)"
+  ],
   "summary": "On 2026-11-29 the echopoint post-deploy gate of echopoint#1038 (infra run 46302362314) lost three flows to request timeouts from its runner to `apidev.tryanchor.dev`. It reran them green and promoted, as designed. One lost request was the `cleanup-org` function call of `License gauges under concurrent creates`, so a throwaway Anchor org stayed live on the shared dev product for 4 h 49 min. The gate printed TRANSPORT-LEAK only for `always` nodes of type `request`; since 2026-11-21 the throwaway-org cleanups are function (`module`) nodes, so the gate reported nothing. The routine's `run_suites.sh`, whose filter selects every `always` node except waits, printed GATE-LEAK at the next run, and the org was deleted at 00:33Z. The gate now selects every `always` node except waits, and the routine checks the gate's filter each run.",
   "tldr": {
     "happened": "On 2026-11-29 a green echopoint gate left a throwaway Anchor org on the dev product. The gate printed no leak.",
@@ -17,9 +19,18 @@
   "impact": {
     "text": "Dev only. One throwaway Anchor org (`org_3MnLUzwT…`) stayed live on the shared Nanostack dev product, and Echopoint's hourly license sync kept posting usage for it. Its product key was already deleted. Prod and customers saw nothing. A second leaked org from 2026-11-20 (`epcur-collections-…`) was found by the same check and deleted too.",
     "numbers": [
-      {"value": "4 h 49 min", "label": "leaked org live, unreported by the gate"},
-      {"value": "1", "label": "leaked dev org from this gate"},
-      {"value": "0", "label": "prod or customer errors"}
+      {
+        "value": "4 h 49 min",
+        "label": "leaked org live, unreported by the gate"
+      },
+      {
+        "value": "1",
+        "label": "leaked dev org from this gate"
+      },
+      {
+        "value": "0",
+        "label": "prod or customer errors"
+      }
     ]
   },
   "trigger": "The `cleanup-org` function call of flow `eff9d23c` timed out (`Request to apidev.tryanchor.dev timed out: context deadline exceeded`) before its DELETE reached Anchor, during a request stall between the gate runner and the dev edge.",
@@ -27,19 +38,85 @@
   "resolution": "A temporary flow deleted the org (GET 200, DELETE 204, GET 404) at 00:33:03Z. ci-workflows#64 changes the gate filter to every `always` node except `webhook_wait` and `email_wait`, the same rule `run_suites.sh` uses. `run_suites.sh` now prints GATE-LEAK-FILTER-DRIFT when the gate's filter misses a function cleanup in a fixture.",
   "timeline": {
     "events": [
-      {"t": "2026-11-06T00:45:00Z", "approx": true, "kind": "change", "label": "ci-workflows#42: gate TRANSPORT-LEAK for always request nodes", "link": "https://github.com/nanostack-dev/ci-workflows/pull/42", "detail": "At that time every throwaway-org cleanup was a `request` node."},
-      {"t": "2026-11-21T06:14:00Z", "approx": true, "kind": "change", "label": "Throwaway-org cleanups move into function calls", "detail": "Function `Delete throwaway organization` (`e3a0993a`); callers run it as a `module` node named `cleanup-org`."},
-      {"t": "2026-11-29T19:42:09Z", "kind": "change", "label": "Deploy Router 46302362314 starts (echopoint#1038)", "link": "https://github.com/nanostack-dev/infra/actions/runs/46302362314"},
-      {"t": "2026-11-29T19:44:29Z", "kind": "note", "label": "`1342edd0` cleanup DELETE lands 204, response lost", "detail": "Anchor logged `DELETE …/organizations/org_3MnLVCJ… -> 204`; the flow saw a timeout. No leak."},
-      {"t": "2026-11-29T19:44:30Z", "approx": true, "kind": "trigger", "label": "`eff9d23c` cleanup-org times out before Anchor", "detail": "No DELETE for `org_3MnLUzwT…` in Anchor logs until 00:33Z."},
-      {"t": "2026-11-29T19:48:32Z", "kind": "note", "label": "Gate prints TRANSPORT-LEAK for ce39b646 only", "detail": "Three skipped request cleanups whose creates never ran. The failed `cleanup-org` module nodes are not listed.", "link": "https://github.com/nanostack-dev/infra/actions/runs/46302362314"},
-      {"t": "2026-11-29T19:49:27Z", "kind": "note", "label": "Reruns green; gate passes and promotes prod"},
-      {"t": "2026-11-29T23:40:40Z", "kind": "note", "label": "License sync still posts usage for the leaked org"},
-      {"t": "2026-11-30T00:28:00Z", "approx": true, "kind": "detect", "label": "run_suites.sh prints GATE-LEAK for cleanup-org"},
-      {"t": "2026-11-30T00:33:03Z", "kind": "mitigate", "label": "Temp flow deletes the org (DELETE 204)"},
-      {"t": "2026-11-30T00:33:04Z", "kind": "resolve", "label": "GET on the org answers 404"},
-      {"t": "2026-11-30T00:36:47Z", "kind": "followup", "label": "Older leak `epcur-collections` (2026-11-20) deleted"},
-      {"t": "2026-11-30T01:00:00Z", "approx": true, "kind": "followup", "label": "ci-workflows#64 merged: filter selects all but waits", "link": "https://github.com/nanostack-dev/ci-workflows/pull/64"}
+      {
+        "t": "2026-11-06T00:45:00Z",
+        "approx": true,
+        "kind": "change",
+        "label": "ci-workflows#42: gate TRANSPORT-LEAK for always request nodes",
+        "link": "https://github.com/nanostack-dev/ci-workflows/pull/42",
+        "detail": "At that time every throwaway-org cleanup was a `request` node."
+      },
+      {
+        "t": "2026-11-21T06:14:00Z",
+        "approx": true,
+        "kind": "change",
+        "label": "Throwaway-org cleanups move into function calls",
+        "detail": "Function `Delete throwaway organization` (`e3a0993a`); callers run it as a `module` node named `cleanup-org`."
+      },
+      {
+        "t": "2026-11-29T19:42:09Z",
+        "kind": "change",
+        "label": "Deploy Router 46302362314 starts (echopoint#1038)",
+        "link": "https://github.com/nanostack-dev/infra/actions/runs/46302362314"
+      },
+      {
+        "t": "2026-11-29T19:44:29Z",
+        "kind": "note",
+        "label": "`1342edd0` cleanup DELETE lands 204, response lost",
+        "detail": "Anchor logged `DELETE …/organizations/org_3MnLVCJ… -> 204`; the flow saw a timeout. No leak."
+      },
+      {
+        "t": "2026-11-29T19:44:30Z",
+        "approx": true,
+        "kind": "trigger",
+        "label": "`eff9d23c` cleanup-org times out before Anchor",
+        "detail": "No DELETE for `org_3MnLUzwT…` in Anchor logs until 00:33Z."
+      },
+      {
+        "t": "2026-11-29T19:48:32Z",
+        "kind": "note",
+        "label": "Gate prints TRANSPORT-LEAK for ce39b646 only",
+        "detail": "Three skipped request cleanups whose creates never ran. The failed `cleanup-org` module nodes are not listed.",
+        "link": "https://github.com/nanostack-dev/infra/actions/runs/46302362314"
+      },
+      {
+        "t": "2026-11-29T19:49:27Z",
+        "kind": "note",
+        "label": "Reruns green; gate passes and promotes prod"
+      },
+      {
+        "t": "2026-11-29T23:40:40Z",
+        "kind": "note",
+        "label": "License sync still posts usage for the leaked org"
+      },
+      {
+        "t": "2026-11-30T00:28:00Z",
+        "approx": true,
+        "kind": "detect",
+        "label": "run_suites.sh prints GATE-LEAK for cleanup-org"
+      },
+      {
+        "t": "2026-11-30T00:33:03Z",
+        "kind": "mitigate",
+        "label": "Temp flow deletes the org (DELETE 204)"
+      },
+      {
+        "t": "2026-11-30T00:33:04Z",
+        "kind": "resolve",
+        "label": "GET on the org answers 404"
+      },
+      {
+        "t": "2026-11-30T00:36:47Z",
+        "kind": "followup",
+        "label": "Older leak `epcur-collections` (2026-11-20) deleted"
+      },
+      {
+        "t": "2026-11-30T01:00:00Z",
+        "approx": true,
+        "kind": "followup",
+        "label": "ci-workflows#64 merged: filter selects all but waits",
+        "link": "https://github.com/nanostack-dev/ci-workflows/pull/64"
+      }
     ]
   },
   "whys": {
@@ -57,7 +134,11 @@
                 "text": "The runner path to the Cloudflare edge stalls or resets now and then, and a stalled DELETE without a response is not replayed",
                 "evidence": "Ledger row 70 (gate transport resets), 11 recurrences since 2026-11-05",
                 "because": [
-                  {"id": "R2", "root": true, "text": "The cause of the runner-to-edge stalls is unknown and owned by infra (row 70 A5); the gate can only rerun and report"}
+                  {
+                    "id": "R2",
+                    "root": true,
+                    "text": "The cause of the runner-to-edge stalls is unknown and owned by infra (row 70 A5); the gate can only rerun and report"
+                  }
                 ]
               }
             ]
@@ -80,7 +161,11 @@
                     "text": "Nothing checks that the gate's leak filter covers every node type that can own a resource; the drift check covers only the transport regex",
                     "evidence": "`run_suites.sh` compared the gate's transport samples since ci-workflows#51, not its leak filter; its own filter (`!= webhook_wait`) already differed",
                     "because": [
-                      {"id": "R1", "root": true, "text": "The gate leak report used an allow-list of node types with no test, so a new resource-owning node type fell out of it silently"}
+                      {
+                        "id": "R1",
+                        "root": true,
+                        "text": "The gate leak report used an allow-list of node types with no test, so a new resource-owning node type fell out of it silently"
+                      }
                     ]
                   }
                 ]
@@ -117,19 +202,85 @@
     ]
   },
   "actions": [
-    {"id": "A1", "what": "Gate TRANSPORT-LEAK selects every `always` node except `webhook_wait`/`email_wait`", "type": "prevent", "owner": "Nanostack routine (echopoint-investigation)", "due": "2026-11-30", "status": "done", "ticket": {"label": "ci-workflows#64", "url": "https://github.com/nanostack-dev/ci-workflows/pull/64"}, "fixes": ["R1"]},
-    {"id": "A2", "what": "`run_suites.sh` prints GATE-LEAK-FILTER-DRIFT when the gate filter misses a function cleanup in a fixture", "type": "detect", "owner": "Nanostack routine (echopoint-investigation)", "due": "2026-11-30", "status": "done", "fixes": ["R1"]},
-    {"id": "A3", "what": "ci-workflows AGENTS.md line: keep the leak report on every resource-owning node and test filter edits on a real export", "type": "process", "owner": "Nanostack routine (echopoint-investigation)", "due": "2026-11-30", "status": "done", "ticket": {"label": "ci-workflows#64", "url": "https://github.com/nanostack-dev/ci-workflows/pull/64"}, "fixes": ["R1"]},
-    {"id": "A4", "what": "Find why the gate runner path to the Cloudflare edge stalls or resets (row 70 A5)", "type": "prevent", "owner": "infra maintainers (human)", "due": "2026-12-07", "status": "open", "fixes": ["R2"]}
+    {
+      "id": "A1",
+      "what": "Gate TRANSPORT-LEAK selects every `always` node except `webhook_wait`/`email_wait`",
+      "type": "prevent",
+      "owner": "Nanostack routine (echopoint-investigation)",
+      "due": "2026-11-30",
+      "status": "done",
+      "ticket": {
+        "label": "ci-workflows#64",
+        "url": "https://github.com/nanostack-dev/ci-workflows/pull/64"
+      },
+      "fixes": [
+        "R1"
+      ]
+    },
+    {
+      "id": "A2",
+      "what": "`run_suites.sh` prints GATE-LEAK-FILTER-DRIFT when the gate filter misses a function cleanup in a fixture",
+      "type": "detect",
+      "owner": "Nanostack routine (echopoint-investigation)",
+      "due": "2026-11-30",
+      "status": "done",
+      "fixes": [
+        "R1"
+      ]
+    },
+    {
+      "id": "A3",
+      "what": "ci-workflows AGENTS.md line: keep the leak report on every resource-owning node and test filter edits on a real export",
+      "type": "process",
+      "owner": "Nanostack routine (echopoint-investigation)",
+      "due": "2026-11-30",
+      "status": "done",
+      "ticket": {
+        "label": "ci-workflows#64",
+        "url": "https://github.com/nanostack-dev/ci-workflows/pull/64"
+      },
+      "fixes": [
+        "R1"
+      ]
+    },
+    {
+      "id": "A4",
+      "what": "Find why the gate runner path to the Cloudflare edge stalls or resets (row 70 A5)",
+      "type": "prevent",
+      "owner": "infra maintainers (human)",
+      "due": "2026-12-07",
+      "status": "open",
+      "fixes": [
+        "R2"
+      ]
+    }
   ],
-  "responders": [{"role": "Detection and fix", "name": "Nanostack routine (echopoint-investigation)"}],
+  "responders": [
+    {
+      "role": "Detection and fix",
+      "name": "Nanostack routine (echopoint-investigation)"
+    }
+  ],
   "messaging": {
     "internal": "SEV4 dev: the 19:42Z echopoint gate (green) left one throwaway Anchor org on the dev product because its leak report skipped function cleanups. Org deleted 00:33Z; ci-workflows#64 widens the filter.",
     "external": "None: dev only."
   },
   "links": [
-    {"label": "Gate run 46302362314", "url": "https://github.com/nanostack-dev/infra/actions/runs/46302362314"},
-    {"label": "First postmortem: gate transport resets", "url": "http://nanostack-dev-1340p:4320/postmortems/01a1ae3d-6e68-7cfc-9fcd-d5a3847a180b"},
-    {"label": "ci-workflows#64", "url": "https://github.com/nanostack-dev/ci-workflows/pull/64"}
+    {
+      "label": "Atelier",
+      "url": "http://nanostack-dev-1340p:4320/postmortems/01a229e5-dc9f-78d1-8c49-e7ba77a3c4ae"
+    },
+    {
+      "label": "Gate run 46302362314",
+      "url": "https://github.com/nanostack-dev/infra/actions/runs/46302362314"
+    },
+    {
+      "label": "First postmortem: gate transport resets",
+      "url": "http://nanostack-dev-1340p:4320/postmortems/01a1ae3d-6e68-7cfc-9fcd-d5a3847a180b"
+    },
+    {
+      "label": "ci-workflows#64",
+      "url": "https://github.com/nanostack-dev/ci-workflows/pull/64"
+    }
   ]
 }
