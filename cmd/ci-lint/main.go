@@ -40,6 +40,16 @@ var hosted = regexp.MustCompile(`^(ubuntu|macos|windows)-`)
 
 var shaRef = regexp.MustCompile(`@[0-9a-f]{40}$`)
 
+// A run block that fetches from GitHub with curl, wget or PowerShell: release
+// assets, the REST API, raw files and archives. `gh` is left out: it sends
+// GH_TOKEN by construction.
+var (
+	githubURL  = regexp.MustCompile(`(?i)github\.com/\S*/releases/download|api\.github\.com|(raw|objects)\.githubusercontent\.com|codeload\.github\.com`)
+	downloader = regexp.MustCompile(`(?i)\b(curl|wget)\b|Invoke-(WebRequest|RestMethod)`)
+	sendsToken = regexp.MustCompile(`(?i)authorization|\bGH_TOKEN\b|\bGITHUB_TOKEN\b|github\.token`)
+	retries    = regexp.MustCompile(`(?i)retry|--tries|attempt`)
+)
+
 func main() {
 	private := flag.Bool("private", false, "repository is private: GitHub-hosted runners are not allowed")
 	extra := flag.String("labels", "", "comma-separated extra runner labels to allow")
@@ -189,20 +199,40 @@ func check(file string, root *yaml.Node, private bool) []finding {
 				}
 			}
 		}
-		// anonymous-github-download: github.com throttles anonymous release
-		// downloads in incidents (7 failed deploy-gate attempts, echopoint-cli
-		// 2026-11-09). Send a token and retry.
 		if r := get(st, "run"); r != nil {
-			for i, l := range strings.Split(r.Value, "\n") {
-				if (strings.Contains(l, "curl") || strings.Contains(l, "wget")) &&
-					strings.Contains(l, "github.com/") && strings.Contains(l, "/releases/download/") &&
-					!strings.Contains(r.Value, "Authorization") && !strings.Contains(r.Value, "GH_TOKEN") && !strings.Contains(r.Value, "GITHUB_TOKEN") {
-					add(&yaml.Node{Line: r.Line + i + 1}, "anonymous-github-download", "download from github.com without a token; use `gh release download` or send GITHUB_TOKEN, with retries")
-				}
-			}
+			checkGitHubDownload(r, add)
 		}
 	}
 	return out
+}
+
+// checkGitHubDownload: github.com throttles anonymous traffic during incidents
+// and answers 5xx (7 failed deploy-gate attempts, echopoint-cli postmortem
+// 2026-11-09-anonymous-release-download). A run block that fetches from GitHub
+// sends the workflow token (anonymous-github-download) and retries 5xx
+// (github-download-retry): curl --retry, wget --tries, or a retry loop. The
+// whole block counts, so a URL in a variable or a helper function is seen.
+func checkGitHubDownload(r *yaml.Node, add func(*yaml.Node, string, string)) {
+	if !downloader.MatchString(r.Value) {
+		return
+	}
+	offset := 0
+	if r.Style&(yaml.LiteralStyle|yaml.FoldedStyle) != 0 {
+		offset = 1 // a block scalar starts on the line after `run: |`
+	}
+	for i, l := range strings.Split(r.Value, "\n") {
+		if !githubURL.MatchString(l) {
+			continue
+		}
+		at := &yaml.Node{Line: r.Line + i + offset}
+		if !sendsToken.MatchString(r.Value) {
+			add(at, "anonymous-github-download", "download from GitHub without a token; use `gh` or send GITHUB_TOKEN (Authorization header)")
+		}
+		if !retries.MatchString(r.Value) {
+			add(at, "github-download-retry", "download from GitHub without a retry; use curl --retry 5 --retry-all-errors (or a retry loop) so a 5xx is retried")
+		}
+		return // one finding per rule per step
+	}
 }
 
 func checkUses(u *yaml.Node, add func(*yaml.Node, string, string)) {
