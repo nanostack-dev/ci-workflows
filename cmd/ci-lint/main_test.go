@@ -41,7 +41,7 @@ func TestBadWorkflowFindsEveryRule(t *testing.T) {
 			rules[parts[1]] = true
 		}
 	}
-	want := []string{"anonymous-github-download", "job-timeout", "permissions-top", "pin-actions", "required-check-paths", "runner-label", "setup-cache-self-hosted"}
+	want := []string{"anonymous-github-download", "github-download-retry", "job-timeout", "permissions-top", "pin-actions", "required-check-paths", "runner-label", "setup-cache-self-hosted"}
 	var got []string
 	for r := range rules {
 		got = append(got, r)
@@ -56,5 +56,17 @@ func TestPublicRepoMayUseHostedRunners(t *testing.T) {
 	out, _ := run(t, "testdata/bad")
 	if strings.Contains(out, "ubuntu-latest: GitHub-hosted") {
 		t.Fatalf("public repo flagged for a hosted runner:\n%s", out)
+	}
+}
+
+// A step that sends a token but does not retry is still flagged, and the
+// finding points at the URL's line inside the run block.
+func TestTokenWithoutRetryIsFlagged(t *testing.T) {
+	out, _ := run(t, "-private", "testdata/bad")
+	if !strings.Contains(out, "bad.yml:33: github-download-retry") {
+		t.Fatalf("want github-download-retry at bad.yml:33:\n%s", out)
+	}
+	if strings.Contains(out, "bad.yml:33: anonymous-github-download") {
+		t.Fatalf("a step sending GH_TOKEN was flagged anonymous:\n%s", out)
 	}
 }

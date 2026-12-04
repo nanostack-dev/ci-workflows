@@ -21,6 +21,10 @@ jobs:
           cache: ${{ runner.environment == 'github-hosted' && 'pnpm' || '' }}
       - env: {GH_TOKEN: x}
         run: gh release download v1 -R x/y
+      - env: {GITHUB_TOKEN: x}
+        run: |
+          url="https://github.com/x/y/releases/download/v1"
+          curl -fsSL --retry 5 --retry-all-errors -H "Authorization: Bearer ${GITHUB_TOKEN}" "$url/y.tgz" -o y.tgz
   reuse:
     uses: nanostack-dev/ci-workflows/.github/workflows/preview.yml@main
   ci-ok:

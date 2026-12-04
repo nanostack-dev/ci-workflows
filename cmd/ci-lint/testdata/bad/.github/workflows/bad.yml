@@ -22,3 +22,12 @@ jobs:
     runs-on: nanostack-light
     timeout-minutes: 5
     steps: [{run: 'true'}]
+  api:
+    runs-on: nanostack-light
+    timeout-minutes: 5
+    steps:
+      - env: {GH_TOKEN: x}
+        run: |
+          set -euo pipefail
+          curl -fsS -H "Authorization: Bearer ${GH_TOKEN}" \
+            "https://api.github.com/repos/x/y/pulls/1"
