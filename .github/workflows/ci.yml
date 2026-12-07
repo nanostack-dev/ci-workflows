@@ -8,6 +8,8 @@ name: CI
 # Every PR and push to main. No paths filter: every job takes under a minute.
 on:
   pull_request:
+    # edited: a body fix re-runs pr-body (types replace the default list).
+    types: [opened, edited, reopened, synchronize]
   push:
     branches: [ main ]
 
@@ -97,3 +99,14 @@ jobs:
     with:
       migrations_dir: scripts/migration-lint/tests/fixtures/clean-migrations
       pg_version: '18'
+
+  # Closing keywords in the PR body (cmd/pr-body-lint).
+  pr-body:
+    name: PR body lint
+    if: github.event_name == 'pull_request'
+    uses: ./.github/workflows/pr-body-lint.yml
+    permissions:
+      contents: read
+    with:
+      private: false
+      runner: ubuntu-latest
