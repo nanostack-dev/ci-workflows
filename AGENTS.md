@@ -11,4 +11,4 @@ Read [CONTEXT.md](CONTEXT.md) and [docs/README.md](docs/README.md). Before chang
 - Self-hosted runner diagnosis starts at [runner flakes](docs/self-hosted-runner-flakes.md).
 - Read the caller's exact workflow/ref when assessing behavior; changes used at `@main` can affect consumers immediately.
 
-Fetch and edit in an isolated worktree, retain primary checkout changes, and use Conventional Commits with focused PRs. Update the owning contract/development guide in the same PR after a behavior change or verified finding. Record consequential choices in [ADRs](docs/adr/README.md).
+Fetch and edit in an isolated worktree, retain primary checkout changes, and use Conventional Commits with focused PRs. Update the owning contract/development guide in the same PR after a behavior change or verified finding. The code is the source of truth. An [ADR](docs/adr/README.md) is a dated snapshot of a plan Alexis agreed before the work, with a diagram first that reads in 10 seconds; leave it as written after the merge.
