@@ -12,6 +12,7 @@ This repo is intended to contain only verification and build workflows such as:
 - migration lint: pinned squawk plus custom checks on the Postgres migrations a pull request adds ([guide](docs/technical/migration-lint.md))
 - repository dispatch handoff to the private deploy repo
 - `workflow-lint.yml`: actionlint plus `cmd/ci-lint`, the organization's CI rules ([principles](docs/ci-principles.md), [per-file flows](docs/ci-flows.md))
+- `pr-body-lint.yml`: `cmd/pr-body-lint` refuses closing keywords (`fix`, `close`, `resolve` + a reference) in a pull request body, because merging closes the named item, even another repository's pull request ([postmortem](https://github.com/nanostack-dev/echopoint/blob/main/docs/postmortems/2026-11-23-runner-long-poll-cut-by-rollout-drain.md)); callers add `edited` to their `pull_request` types
 - `preview.yml`: raise and tear down a pull request's preview from its description checkbox
 - `setup-dagger`, a composite action that installs the pinned Dagger CLI for `dagger check` ([guide](docs/technical/dagger.md))
 
