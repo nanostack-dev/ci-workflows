@@ -132,13 +132,14 @@ Slot `1340p-r1` had 2.9 GB of `shmem` in its `memory.stat`. The other slots had 
 
 ### Cause
 
-All slots on one host run as one user and share `~/.docker/config.json`. The `docker-push` job logged in to ghcr there with its `GITHUB_TOKEN` and logged out only in its post step. In that window, testcontainers in a job on another slot read the file and pulled with that token. ghcr refuses a repository's job token for another repository's package, so a pull that works anonymously failed with 403. On 2026-12-08 atelier jobs on `1340p-r1` and `1340p-r3` failed three times this way while pulling the Anchor fixture image.
+Each runner slot has its own `HOME` (`/home/ghrunner/slots/<slot>` on 1340p), and that `HOME` outlives the job. `docker/login-action` wrote the image job's `GITHUB_TOKEN` to `~/.docker/config.json` and removes it only in its post step. A job that is cancelled or killed before that step leaves the login in the slot. The token expires with its job. Every later job in that slot then pulls with it, because testcontainers sends the credentials it finds in the Docker config. ghcr answers 403 to the token request, so a pull that works anonymously fails. On 2026-12-08 slot `1340p-r3` held a ghcr login written on 2026-12-04, and atelier test jobs in that slot failed three times while pulling the Anchor fixture image.
 
 ### Fix
 
-The `docker-push` and `docker-push-early` jobs set `DOCKER_CONFIG` to `RUNNER_TEMP` before the login, as nanostack-dev/infra `docs/github-runners.md` requires for every job that logs in to a registry. The login stays in the job, and the runner deletes it with `RUNNER_TEMP`.
+- The `docker-push` and `docker-push-early` jobs set `DOCKER_CONFIG` to `RUNNER_TEMP` before the login, as nanostack-dev/infra `docs/github-runners.md` requires for every job that logs in to a registry. The runner deletes `RUNNER_TEMP` after every job, a killed one too, so no login outlives its job.
+- A login left before that change stays until someone removes it: `sudo -u ghrunner env HOME=/home/ghrunner/slots/<slot> docker logout ghcr.io`.
 
 ### Diagnose
 
 1. Read the daemon's log at the failure: `journalctl -u docker --since <time> | grep "fetch oauth token"`.
-2. Look for a login in the shared file during a build: `jq '.auths | keys' ~/.docker/config.json` as the runner user. It must stay `[]`.
+2. Note the slot from the job's `Runner name`, then list the registries in that slot's Docker config: `sudo jq '.auths | keys' /home/ghrunner/slots/<slot>/.docker/config.json`. A `ghcr.io` entry with no job running is a stale login.
