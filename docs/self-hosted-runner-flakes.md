@@ -1,6 +1,6 @@
 # Flakes on self-hosted runners
 
-Four failures that only appear when several jobs share one self-hosted host. All are fixed or capped in these workflows. This page explains each one, so that a regression is recognised quickly.
+Five failures that only appear when several jobs share one self-hosted host. All are fixed or capped in these workflows. This page explains each one, so that a regression is recognised quickly.
 
 ## Storybook tests hang or fail to import a module
 
@@ -121,3 +121,24 @@ Slot `1340p-r1` had 2.9 GB of `shmem` in its `memory.stat`. The other slots had 
 1. Find the slot and the size at the kill: `journalctl -k | grep "Memory cgroup out of memory"`.
 2. Read what the slot holds that is not the job: `grep -E "^(anon|shmem|file) " /sys/fs/cgroup/system.slice/<unit>/memory.stat`. A large `shmem` with no job running means files left in tmpfs.
 3. Find the files: `du -xsh /tmp/* | sort -h | tail`.
+
+## Integration tests fail with "error from registry: denied"
+
+### Symptoms
+
+- Every integration test package of a job fails at setup with `create container: Error response from daemon: error from registry: denied`. A re-run usually passes.
+- The image is public: an anonymous pull of the same digest succeeds.
+- `journalctl -u docker` on the host shows `failed to fetch oauth token: ... ghcr.io/token?scope=repository:<owner>/<package>:pull ... 403 Forbidden` at that time.
+
+### Cause
+
+All slots on one host run as one user and share `~/.docker/config.json`. The `docker-push` job logged in to ghcr there with its `GITHUB_TOKEN` and logged out only in its post step. In that window, testcontainers in a job on another slot read the file and pulled with that token. ghcr refuses a repository's job token for another repository's package, so a pull that works anonymously failed with 403. On 2026-12-08 atelier jobs on `1340p-r1` and `1340p-r3` failed three times this way while pulling the Anchor fixture image.
+
+### Fix
+
+The `docker-push` and `docker-push-early` jobs set `DOCKER_CONFIG` to `RUNNER_TEMP` before the login, as nanostack-dev/infra `docs/github-runners.md` requires for every job that logs in to a registry. The login stays in the job, and the runner deletes it with `RUNNER_TEMP`.
+
+### Diagnose
+
+1. Read the daemon's log at the failure: `journalctl -u docker --since <time> | grep "fetch oauth token"`.
+2. Look for a login in the shared file during a build: `jq '.auths | keys' ~/.docker/config.json` as the runner user. It must stay `[]`.

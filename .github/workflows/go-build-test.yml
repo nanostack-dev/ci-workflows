@@ -462,6 +462,15 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
 
+      # Every slot on a self-hosted host shares one HOME. A login written to
+      # ~/.docker/config.json lends this job's GITHUB_TOKEN to the other slots'
+      # pulls until the post step logs out, and ghcr refuses that token for
+      # another repository's package (testcontainers: "registry: denied").
+      # RUNNER_TEMP belongs to this job and the runner empties it afterwards.
+      - name: Keep registry credentials in this job
+        shell: bash
+        run: echo "DOCKER_CONFIG=$RUNNER_TEMP/docker-config" >> "$GITHUB_ENV"
+
       - name: Log in to GitHub Container Registry
         uses: docker/login-action@4907a6ddec9925e35a0a9e82d7399ccc52663121 # v4.1.0
         with:
