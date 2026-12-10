@@ -10,7 +10,11 @@ on:
   workflow_call:
     inputs:
       tag:
-        description: Flow tag selecting the suite to run (e.g. anchor, echopoint).
+        description: >-
+          Flow tag selecting the suite to run (e.g. anchor, echopoint), or a
+          comma-separated list (echopoint,echopoint-internal) matched with
+          match_mode. A tag that starts with echopoint runs in the Echopoint
+          workspace.
         required: true
         type: string
       environment:
@@ -128,7 +132,7 @@ jobs:
         with:
           api-key: ${{ env.ECHOPOINT_CI_API_KEY }}
           organization-id: ${{ env.ECHOPOINT_CI_ORG_ID }}
-          workspace-id: ${{ inputs.workspace_id || (inputs.tag == 'anchor' && env.ECHOPOINT_CI_WORKSPACE_ID_ANCHOR) || (inputs.tag == 'echopoint' && env.ECHOPOINT_CI_WORKSPACE_ID_ECHOPOINT) || (inputs.tag == 'atelier' && env.ECHOPOINT_CI_WORKSPACE_ID_ATELIER) || env.ECHOPOINT_CI_WORKSPACE_ID }}
+          workspace-id: ${{ inputs.workspace_id || (inputs.tag == 'anchor' && env.ECHOPOINT_CI_WORKSPACE_ID_ANCHOR) || (startsWith(inputs.tag, 'echopoint') && env.ECHOPOINT_CI_WORKSPACE_ID_ECHOPOINT) || (inputs.tag == 'atelier' && env.ECHOPOINT_CI_WORKSPACE_ID_ATELIER) || env.ECHOPOINT_CI_WORKSPACE_ID }}
           api-url: ${{ inputs.control_plane == 'dev' && 'https://apidev.echopoint.dev' || 'https://api.echopoint.dev' }}
           tags: ${{ inputs.tag }}
           match-mode: ${{ inputs.match_mode }}
@@ -146,7 +150,7 @@ jobs:
         env:
           ECHOPOINT_API_KEY: ${{ env.ECHOPOINT_CI_API_KEY }}
           ECHOPOINT_ORGANIZATION_ID: ${{ env.ECHOPOINT_CI_ORG_ID }}
-          ECHOPOINT_WORKSPACE_ID: ${{ inputs.workspace_id || (inputs.tag == 'anchor' && env.ECHOPOINT_CI_WORKSPACE_ID_ANCHOR) || (inputs.tag == 'echopoint' && env.ECHOPOINT_CI_WORKSPACE_ID_ECHOPOINT) || (inputs.tag == 'atelier' && env.ECHOPOINT_CI_WORKSPACE_ID_ATELIER) || env.ECHOPOINT_CI_WORKSPACE_ID }}
+          ECHOPOINT_WORKSPACE_ID: ${{ inputs.workspace_id || (inputs.tag == 'anchor' && env.ECHOPOINT_CI_WORKSPACE_ID_ANCHOR) || (startsWith(inputs.tag, 'echopoint') && env.ECHOPOINT_CI_WORKSPACE_ID_ECHOPOINT) || (inputs.tag == 'atelier' && env.ECHOPOINT_CI_WORKSPACE_ID_ATELIER) || env.ECHOPOINT_CI_WORKSPACE_ID }}
           ECHOPOINT_API_URL: ${{ inputs.control_plane == 'dev' && 'https://apidev.echopoint.dev' || 'https://api.echopoint.dev' }}
           FLOW_ENVIRONMENT: ${{ inputs.environment }}
           RESULTS_FILE: ${{ steps.run.outputs.results-file }}
