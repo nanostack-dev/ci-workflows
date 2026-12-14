@@ -54,7 +54,8 @@ Dagger 1.0 is in beta. Upgrades are deliberate:
 0. Check that a fresh engine of the new version starts: `docker run --rm --privileged registry.dagger.io/engine:<version>` must stay up (stop it with Ctrl-C). A warm engine on `1340p` does not prove this, because an engine that started before a fault keeps working.
 1. Bump `version` and the checksums in `setup-dagger/action.yml` in this repository.
 2. In each repository, bump the pinned commit of the `setup-dagger` action in the workflows (callers pin it by SHA, so step 1 alone changes nothing for them), bump `engineVersion` in `.dagger/modules/*/dagger-module.toml`, run `dagger check`, and open a pull request.
-3. Expect the first run on each host to be cold, about the length of a full run without cache. The CLI starts the new engine and removes the old one. Then delete the old cache on the host: `docker volume rm dagger-engine-<old version>`.
+3. Expect the first run on each host to be cold, about the length of a full run without cache. The CLI starts the new engine and leaves the old one running. The runner hosts set `leave_old_engines`, because an engine the CLI removes is killed, and a killed engine discards its cache. Without that setting, two versions on one host wipe each other's cache on every switch (infra `docs/development/troubleshooting.md`, "Dagger checks run cold and time out after a Dagger upgrade").
+4. Once every repository has merged step 2, remove the old engine and its cache on each host: `docker rm -f dagger-engine-<old version> && docker volume rm dagger-engine-<old version>`. On the devbox runner, run it in the job VM, on the slot's cache disk.
 
 ## Current pin: v1.0.0-beta.32
 
