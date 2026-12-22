@@ -14,7 +14,7 @@ Dagger repositories (echopoint, anchor, marketing, nanostack-design-system,
 HomeScanner), `go test ./...` plus `golangci-lint run` for the Go libraries.
 The workflow is a thin wrapper around it.
 
-- It runs the same on the Mac (arm64) and on `1340p` (x86_64). The devbox
+- It runs the same on the Mac (arm64) and on the build VM (x86_64). The devbox
   runner proves the arm64 path in CI: the 2026-11-11 benchmark ran echopoint's
   full `dagger check` there.
 - Merge on local green is the standing rule (CLAUDE.md). It only holds if the
@@ -33,8 +33,9 @@ A check's result depends only on the commit.
 
 ## 3. Self-hosted runners: no shared mutable cache owned by an action
 
-The `1340p` slots share `GOMODCACHE`, the Go build cache and the pnpm store on
-the host. These are already warm.
+The build VM's runners share `GOMODCACHE`, the Go build cache and the pnpm
+store on its cache disk (1340p's slots did until 2026-12-22). These are
+already warm.
 
 - `actions/setup-go` and `actions/setup-node` caches restore a tarball into
   that shared directory. Two jobs at once collide: echopoint integration-drift
@@ -61,8 +62,9 @@ Measured on 2026-11-11, echopoint full `dagger check` with every cache busted
 
 Two jobs at once on `1340p` take longer than the same two jobs in sequence
 (671 s each against 2 × 297 s) and fail checks that pass alone: Storybook
-failed 5 of 10 times in the pair and 0 of 10 times alone (1340p and devbox). Rule: `1340p` carries the `nanostack-dagger-pool`
-label on one slot only; the devbox is the second slot. See
+failed 5 of 10 times in the pair and 0 of 10 times alone (1340p and devbox). Rule: each host carries the `nanostack-dagger-pool`
+label on one runner only (`precision-build-1` in the build VM, which has the
+same 16 threads; `1340p-r1` until 2026-12-22); the devbox is the second slot. See
 [Runner layout](#runner-layout).
 
 ## 5. Required checks: one `ci-ok`, no `paths` on `pull_request`
@@ -191,30 +193,24 @@ average. The 2026-11-11 pass (numbers in [Job durations](#job-durations)):
 
 ## Runner layout
 
-Decided with Alexis on 2026-11-11. 1340p serves dev websites to the internet,
-so it holds no secrets. The Mac (M2 devbox) is not reachable from the
-internet, so it is the only place a deploy token lives.
+The authoritative layout is infra `docs/github-runners.md`. Current since
+2026-12-22:
 
 | Host | Role | Labels | Holds secrets |
 |---|---|---|---|
-| 1340p | Builds and tests | `nanostack-light` (seconds-long jobs), `nanostack-dev` (builds), `nanostack-dagger-pool` on r1 only (one heavy job) | No. No 1Password token, no deploy key |
+| Deploy host `nanostack-deploy-precision`, build VM | Builds and tests, pull requests included. A KVM VM fenced to the internet only: no tailnet, no LAN, no host | `nanostack-dev` and `nanostack-light` (every build and light runner), `nanostack-dagger` (`precision-build-1` and `-2`), `nanostack-dagger-pool` (`precision-build-1`) | Only the secrets a job loads; no host identity, no deploy key |
+| Deploy host `nanostack-deploy-precision` | Every deploy, dev and prod, from `main` only | `nanostack-deploy` | Yes |
 | M2 devbox, job VM | Builds and tests: one throwaway Lima VM per job, pf fence (no tailnet, no LAN) | `nanostack-dagger-pool` | No |
-| M2 devbox, deploy runner | Every deploy, dev and prod, previews, infra operations, prod backups. Never runs pull request code | `nanostack-deploy` | Yes: the 1Password token, in a root-owned file on the Mac, not in GitHub secrets |
-| 8845hs | Prod host only. No GitHub runner: it is internet-facing | none | Its own service secrets |
+| 8845hs | Prod host; its runner takes the jobs whose target is prod (backups, prod Terraform) | `nanostack-prod` | Its own service secrets |
+| 1340p | Dev Swarm and dev data only. No runner since 2026-12-22 | none | Its own service secrets |
 | GitHub-hosted | Public repositories | `ubuntu-latest` | No |
 
 Rules:
-- A job that reads a secret runs on `nanostack-deploy`.
-  Nothing else. ci-lint enforces it (planned rule `secret-runner`).
-- `nanostack-dagger-pool` takes at most one heavy job per host: 1340p-r1 and
-  the Mac's job VM. The lighter Dagger checks (marketing, HomeScanner, design
-  system) stay on `nanostack-dev`.
-- Removed: GARM and Incus (`nanostack-ci`), the `nanostack-dagger` label, and
-  every 1Password read on 1340p.
-- No GitHub runner on an internet-facing host (1340p, 8845hs). Prod is deployed from the Mac over the tailnet, through the restricted `deploy@8845hs` entry point of infra ADR 0008 (forced command, `from=` the Mac's tailnet address).
-- The Mac holds the keys to prod. FileVault stays off so the Mac comes back unattended after a reboot (Alexis, 2026-11-11). Accepted risk: physical access to the Mac gives the deploy token. Controls: the token is a 1Password service account scoped to the items deploys read, stored in a root-owned file readable only by the deploy runner's user; if the Mac is lost or opened, revoke the service account in 1Password first.
-- Removed: the `nanostack-prod` runner on 8845hs.
-- When the Mac is off, deploys queue until it is back; builds continue on 1340p.
+- `nanostack-dagger-pool` takes at most one heavy job per host: one runner
+  in the build VM and the Mac's job VM.
+- At most two jobs drive one Dagger engine: jobs that run `dagger check` or
+  build an image with Dagger on `nanostack-dev` ask for
+  `[nanostack-dev, nanostack-dagger]`.
 
 ## Measurements
 
