@@ -49,7 +49,7 @@ runs:
         esac
         if ! "$BIN/dagger" version 2>/dev/null | grep -q "$VERSION"; then
           archive="dagger_${VERSION}_${platform}.tar.gz"
-          # Same filesystem as $BIN so the final mv is a rename (TMPDIR is tmpfs on 1340p).
+          # Same filesystem as $BIN so the final mv is a rename (TMPDIR may be tmpfs).
           mkdir -p "$(dirname "$BIN")"
           tmp="$(mktemp -d "$(dirname "$BIN")/.download.XXXXXX")"
           trap 'rm -rf "$tmp"' EXIT
