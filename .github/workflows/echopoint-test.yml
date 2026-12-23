@@ -17,6 +17,15 @@ on:
           workspace.
         required: true
         type: string
+      self_hosted_tag:
+        description: >-
+          Tag of the flows that run on the organization's self-hosted runner
+          instead of this job: flows whose database steps need a network this
+          job's host cannot reach. The runner is chosen by each flow's
+          runner_labels. Empty (default) runs none. Same workspace as `tag`.
+        required: false
+        default: ''
+        type: string
       environment:
         description: Echopoint environment key overlaid on the flows (supplies their vars).
         required: false
@@ -254,6 +263,71 @@ jobs:
           done
           exit "$status"
 
+      - name: Run the self-hosted flows
+        id: self_hosted
+        # Runs even when the suite above failed, so one gate shows every failure.
+        if: ${{ always() && inputs.self_hosted_tag != '' && steps.run.outcome != 'skipped' }}
+        continue-on-error: true
+        shell: bash
+        env:
+          ECHOPOINT_API_KEY: ${{ env.ECHOPOINT_CI_API_KEY }}
+          ECHOPOINT_ORGANIZATION_ID: ${{ env.ECHOPOINT_CI_ORG_ID }}
+          ECHOPOINT_WORKSPACE_ID: ${{ inputs.workspace_id || (startsWith(inputs.tag, 'anchor') && env.ECHOPOINT_CI_WORKSPACE_ID_ANCHOR) || (startsWith(inputs.tag, 'echopoint') && env.ECHOPOINT_CI_WORKSPACE_ID_ECHOPOINT) || (inputs.tag == 'atelier' && env.ECHOPOINT_CI_WORKSPACE_ID_ATELIER) || env.ECHOPOINT_CI_WORKSPACE_ID }}
+          ECHOPOINT_API_URL: ${{ inputs.control_plane == 'dev' && 'https://apidev.echopoint.dev' || 'https://api.echopoint.dev' }}
+          FLOW_ENVIRONMENT: ${{ inputs.environment }}
+          FLOW_TAG: ${{ inputs.self_hosted_tag }}
+          POLL_TIMEOUT: ${{ inputs.poll_timeout }}
+        # An Ephemeral run executes in this job, so the job's host must reach
+        # every address the flow dials. A self-hosted run executes on the
+        # organization's runner instead (infra docs/postmortems/
+        # 2026-12-22-gate-lost-dev-network-on-build-vm.md).
+        run: |
+          set -uo pipefail
+          flows=$(echopoint flows list --all -o json | jq -r --arg tag "$FLOW_TAG" \
+            '(.items? // .)[] | select(.role != "function") | select((.tags // []) | index($tag)) | .id') || {
+            echo "::error::The flows tagged '$FLOW_TAG' could not be listed."
+            exit 1
+          }
+          if [ -z "$flows" ]; then
+            echo "::error::No flow has the tag '$FLOW_TAG'."
+            exit 1
+          fi
+          status=0
+          pending=""
+          for flow in $flows; do
+            if exec_id=$(echopoint flows launch "$flow" --runner self_hosted \
+              --environment "$FLOW_ENVIRONMENT" -o json | jq -er '.execution.id // .id'); then
+              pending="$pending $flow:$exec_id"
+            else
+              echo "::error::Flow $flow could not be launched on the self-hosted runner."
+              status=1
+            fi
+          done
+          deadline=$((SECONDS + POLL_TIMEOUT))
+          while [ -n "$pending" ] && [ "$SECONDS" -lt "$deadline" ]; do
+            sleep 5
+            waiting=""
+            for run in $pending; do
+              flow=${run%%:*}
+              exec_id=${run#*:}
+              # A failed read is not a result: ask again until the deadline.
+              result=$(echopoint flows execution view "$flow" "$exec_id" -o json 2>/dev/null) || result='{}'
+              case "$(jq -r '.status // ""' <<<"$result")" in
+                completed) echo "✓ Flow $flow: completed ($exec_id)" ;;
+                failed|cancelled|canceled)
+                  echo "::error::Flow $flow failed ($exec_id): $(jq -r '.error_message // "no message" | gsub("\n"; " ")' <<<"$result")"
+                  status=1 ;;
+                *) waiting="$waiting $run" ;;
+              esac
+            done
+            pending=$waiting
+          done
+          for run in $pending; do
+            echo "::error::Flow ${run%%:*} did not finish in ${POLL_TIMEOUT}s (${run#*:}): is a runner that holds its labels online?"
+            status=1
+          done
+          exit "$status"
+
       - name: Suite verdict
         id: verdict
         if: ${{ always() }}
@@ -261,8 +335,9 @@ jobs:
         env:
           RUN: ${{ steps.run.outcome }}
           RERUN: ${{ steps.rerun.outcome }}
+          SELF_HOSTED: ${{ steps.self_hosted.outcome }}
         run: |
-          if [ "$RUN" = success ] || [ "$RERUN" = success ]; then
+          if { [ "$RUN" = success ] || [ "$RERUN" = success ]; } && [ "$SELF_HOSTED" != failure ] && [ "$SELF_HOSTED" != cancelled ]; then
             echo "outcome=success" >> "$GITHUB_OUTPUT"
             exit 0
           fi
