@@ -1,0 +1,56 @@
+name: Request Deploy
+
+# Moves a deploy branch (deploy/dev) of the calling repository to the commit of
+# this run. The push starts the Echopoint automation that deploys the commit
+# (nanostack-dev/infra docs/runbooks/deploy-runner.md). Call it after the job
+# that publishes the image: the automation does not wait for one.
+#
+# Without force GitHub refuses a commit older than the one the branch holds,
+# such as a rerun of an old CI run. The caller grants `contents: write`.
+
+on:
+  workflow_call:
+    inputs:
+      branch:
+        description: Branch that names the deployed commit
+        required: false
+        default: deploy/dev
+        type: string
+      runner:
+        description: Runner label (private-repo CI passes nanostack-light for the self-hosted runners)
+        required: false
+        default: ubuntu-latest
+        type: string
+
+permissions: {}
+
+jobs:
+  request:
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    steps:
+      - name: Move the deploy branch to this commit
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REFS: ${{ github.api_url }}/repos/${{ github.repository }}/git/refs
+          BRANCH: ${{ inputs.branch }}
+        run: |
+          set -euo pipefail
+          [[ "$BRANCH" =~ ^deploy/[a-z0-9-]+$ ]] || { echo "::error::'$BRANCH' is not deploy/<name>"; exit 1; }
+          answer="$RUNNER_TEMP/ref.json"
+          call() {
+            curl -sS --retry 3 --max-time 20 -o "$answer" -w '%{http_code}' -X "$1" "$2" -d "$3" \
+              -H "Authorization: Bearer $GH_TOKEN" -H 'Accept: application/vnd.github+json'
+          }
+          code="$(call PATCH "$REFS/heads/$BRANCH" "{\"sha\":\"$GITHUB_SHA\",\"force\":false}")"
+          if [[ "$code" == 422 ]] && grep -q 'Reference does not exist' "$answer"; then
+            code="$(call POST "$REFS" "{\"ref\":\"refs/heads/$BRANCH\",\"sha\":\"$GITHUB_SHA\"}")"
+          fi
+          if [[ "$code" != 200 && "$code" != 201 ]]; then
+            echo "::error::GitHub refused to move $BRANCH to $GITHUB_SHA ($code): $(cat "$answer")"
+            exit 1
+          fi
+          echo "- \`$BRANCH\` names \`$GITHUB_SHA\`" >> "$GITHUB_STEP_SUMMARY"
