@@ -9,6 +9,7 @@
 | [echopoint-test.yml](../../.github/workflows/echopoint-test.yml) | API flow-suite verification through the declared Echopoint CLI Action. |
 | [migration-lint.yml](../../.github/workflows/migration-lint.yml) | Safety lint of the Postgres migrations a pull request adds or modifies: pinned squawk plus custom checks. [Guide](migration-lint.md). |
 | [dispatch-deploy-event.yml](../../.github/workflows/dispatch-deploy-event.yml) | Validated JSON event handoff to an explicitly configured private owner. |
+| [request-deploy.yml](../../.github/workflows/request-deploy.yml) | Moves the caller's deploy branch to the built commit; the Echopoint automation that listens to it deploys. Needs the caller's `contents: write`, no secret. |
 
 A caller's `jobs.<name>.uses` binds a GitHub repository/ref; `with`, explicit secrets and caller permissions define the contract. Runtime deployment ownership stays outside this repository. The dispatch workflow requires both `deploy_repository` and `DEPLOY_TOKEN`: missing either prevents the handoff and fails the job so an unsent deployment or preview cleanup cannot appear successful.
 
