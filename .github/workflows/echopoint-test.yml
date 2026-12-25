@@ -42,9 +42,12 @@ on:
         default: any
         type: string
       parallel:
-        description: Number of flows to run concurrently.
+        description: >-
+          Number of flows to run concurrently. At 6 the echopoint suite (101
+          flows, 354 s in total on 2026-12-24) lasts as long as its longest flow
+          (75 s); at 3 it took 119 s and more brings nothing.
         required: false
-        default: '3'
+        default: '6'
         type: string
       max_flows:
         description: >-
@@ -129,6 +132,64 @@ jobs:
           ECHOPOINT_CI_WORKSPACE_ID_ANCHOR: op://Nanostack/infra-control-plane/${{ inputs.control_plane == 'dev' && 'ECHOPOINT_CI_WORKSPACE_ID_DEV_ANCHOR' || 'ECHOPOINT_CI_WORKSPACE_ID_PROD_ANCHOR' }}
           ECHOPOINT_CI_WORKSPACE_ID_ECHOPOINT: op://Nanostack/infra-control-plane/${{ inputs.control_plane == 'dev' && 'ECHOPOINT_CI_WORKSPACE_ID_DEV_ECHOPOINT' || 'ECHOPOINT_CI_WORKSPACE_ID_PROD_ECHOPOINT' }}
           ECHOPOINT_CI_WORKSPACE_ID_ATELIER: op://Nanostack/infra-control-plane/${{ inputs.control_plane == 'dev' && 'ECHOPOINT_CI_WORKSPACE_ID_DEV_ATELIER' || 'ECHOPOINT_CI_WORKSPACE_ID_PROD_ATELIER' }}
+
+      # The self-hosted flows are launched before the suite and collected after
+      # it, so both run at the same time. They took 59-79 s after the suite
+      # (2026-12-23/24). An Ephemeral run executes in this job, so the job's
+      # host must reach every address the flow dials. A self-hosted run executes
+      # on the organization's runner instead (infra docs/postmortems/
+      # 2026-12-22-gate-lost-dev-network-on-build-vm.md).
+      - name: Launch the self-hosted flows
+        id: self_hosted_launch
+        if: ${{ inputs.self_hosted_tag != '' }}
+        continue-on-error: true
+        shell: bash
+        env:
+          ECHOPOINT_API_KEY: ${{ env.ECHOPOINT_CI_API_KEY }}
+          ECHOPOINT_ORGANIZATION_ID: ${{ env.ECHOPOINT_CI_ORG_ID }}
+          ECHOPOINT_WORKSPACE_ID: ${{ inputs.workspace_id || (startsWith(inputs.tag, 'anchor') && env.ECHOPOINT_CI_WORKSPACE_ID_ANCHOR) || (startsWith(inputs.tag, 'echopoint') && env.ECHOPOINT_CI_WORKSPACE_ID_ECHOPOINT) || (inputs.tag == 'atelier' && env.ECHOPOINT_CI_WORKSPACE_ID_ATELIER) || env.ECHOPOINT_CI_WORKSPACE_ID }}
+          ECHOPOINT_API_URL: ${{ inputs.control_plane == 'dev' && 'https://apidev.echopoint.dev' || 'https://api.echopoint.dev' }}
+          FLOW_ENVIRONMENT: ${{ inputs.environment }}
+          FLOW_TAG: ${{ inputs.self_hosted_tag }}
+          CLI_VERSION: ${{ inputs.cli_version }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -uo pipefail
+          rm -f "$RUNNER_TEMP/self-hosted-runs"
+          case "$RUNNER_ARCH" in ARM64) arch=arm64 ;; *) arch=amd64 ;; esac
+          release=()
+          if [ "$CLI_VERSION" != latest ]; then release=("$CLI_VERSION"); fi
+          cli=$(mktemp -d "$RUNNER_TEMP/launch-cli.XXXXXX")
+          for attempt in 1 2 3; do
+            gh release download ${release[@]+"${release[@]}"} --repo nanostack-dev/echopoint-cli \
+              --pattern "echopoint_*_linux_$arch.tar.gz" --pattern checksums.txt --clobber --dir "$cli" && break
+            if [ "$attempt" = 3 ]; then
+              echo "::error::The echopoint CLI could not be downloaded."
+              exit 1
+            fi
+            sleep 3
+          done
+          (cd "$cli" && sha256sum --check --ignore-missing checksums.txt && tar -xzf echopoint_*.tar.gz echopoint) || exit 1
+          flows=$("$cli/echopoint" flows list --all -o json | jq -r --arg tag "$FLOW_TAG" \
+            '(.items? // .)[] | select(.role != "function") | select((.tags // []) | index($tag)) | .id') || {
+            echo "::error::The flows tagged '$FLOW_TAG' could not be listed."
+            exit 1
+          }
+          if [ -z "$flows" ]; then
+            echo "::error::No flow has the tag '$FLOW_TAG'."
+            exit 1
+          fi
+          status=0
+          for flow in $flows; do
+            if exec_id=$("$cli/echopoint" flows launch "$flow" --runner self_hosted \
+              --environment "$FLOW_ENVIRONMENT" -o json | jq -er '.execution.id // .id'); then
+              echo "$flow:$exec_id" >> "$RUNNER_TEMP/self-hosted-runs"
+            else
+              echo "::error::Flow $flow could not be launched on the self-hosted runner."
+              status=1
+            fi
+          done
+          exit "$status"
 
       - name: Run flow suite
         id: run
@@ -271,7 +332,7 @@ jobs:
           done
           exit "$status"
 
-      - name: Run the self-hosted flows
+      - name: Wait for the self-hosted flows
         id: self_hosted
         # Runs even when the suite above failed, so one gate shows every failure.
         if: ${{ always() && inputs.self_hosted_tag != '' && steps.run.outcome != 'skipped' }}
@@ -282,35 +343,19 @@ jobs:
           ECHOPOINT_ORGANIZATION_ID: ${{ env.ECHOPOINT_CI_ORG_ID }}
           ECHOPOINT_WORKSPACE_ID: ${{ inputs.workspace_id || (startsWith(inputs.tag, 'anchor') && env.ECHOPOINT_CI_WORKSPACE_ID_ANCHOR) || (startsWith(inputs.tag, 'echopoint') && env.ECHOPOINT_CI_WORKSPACE_ID_ECHOPOINT) || (inputs.tag == 'atelier' && env.ECHOPOINT_CI_WORKSPACE_ID_ATELIER) || env.ECHOPOINT_CI_WORKSPACE_ID }}
           ECHOPOINT_API_URL: ${{ inputs.control_plane == 'dev' && 'https://apidev.echopoint.dev' || 'https://api.echopoint.dev' }}
-          FLOW_ENVIRONMENT: ${{ inputs.environment }}
-          FLOW_TAG: ${{ inputs.self_hosted_tag }}
+          LAUNCH: ${{ steps.self_hosted_launch.outcome }}
           POLL_TIMEOUT: ${{ inputs.poll_timeout }}
-        # An Ephemeral run executes in this job, so the job's host must reach
-        # every address the flow dials. A self-hosted run executes on the
-        # organization's runner instead (infra docs/postmortems/
-        # 2026-12-22-gate-lost-dev-network-on-build-vm.md).
         run: |
           set -uo pipefail
-          flows=$(echopoint flows list --all -o json | jq -r --arg tag "$FLOW_TAG" \
-            '(.items? // .)[] | select(.role != "function") | select((.tags // []) | index($tag)) | .id') || {
-            echo "::error::The flows tagged '$FLOW_TAG' could not be listed."
-            exit 1
-          }
-          if [ -z "$flows" ]; then
-            echo "::error::No flow has the tag '$FLOW_TAG'."
-            exit 1
-          fi
+          # A flow that did not launch fails the gate, and so does a launch that
+          # stopped before any flow.
           status=0
-          pending=""
-          for flow in $flows; do
-            if exec_id=$(echopoint flows launch "$flow" --runner self_hosted \
-              --environment "$FLOW_ENVIRONMENT" -o json | jq -er '.execution.id // .id'); then
-              pending="$pending $flow:$exec_id"
-            else
-              echo "::error::Flow $flow could not be launched on the self-hosted runner."
-              status=1
-            fi
-          done
+          if [ "$LAUNCH" != success ]; then
+            echo "::error::The self-hosted flows were not all launched (see Launch the self-hosted flows)."
+            status=1
+          fi
+          pending=$(tr '\n' ' ' < "$RUNNER_TEMP/self-hosted-runs") || status=1
+          pending=${pending% }
           deadline=$((SECONDS + POLL_TIMEOUT))
           while [ -n "$pending" ] && [ "$SECONDS" -lt "$deadline" ]; do
             sleep 5
