@@ -235,6 +235,14 @@ jobs:
                     | "::warning::TRANSPORT-LEAK \($f) \(.node_id) \(.status): delete what this cleanup node owns"' "$RESULTS_FILE"
                 done
           done
+          # Every environment caps its Cloud launches per 24 hours. Over the cap each
+          # Cloud launch answers 429, and the flows that wait for one time out: name
+          # the cap, or the gate reads as a product regression.
+          # Postmortem: infra docs/postmortems/2026-12-25-dev-cloud-budget-spent-by-gates.md
+          limited=$(jq '[.results[]? | select(.success | not) | select(tostring | test("actual=429|DAILY_EXECUTION_LIMIT_EXCEEDED"))] | length' "$RESULTS_FILE")
+          if [ "$limited" -gt 0 ]; then
+            echo "::error::CAPACITY: $limited failed flow(s) got 429 from '$FLOW_ENVIRONMENT'. If they launch on Cloud, its daily Cloud launch budget is spent, and a rerun fails the same way until launches leave the 24 h window: infra docs/runbooks/cloudflare-billing.md."
+          fi
           if [ -z "$failed" ] || [ -n "$other" ]; then
             echo "::error::Flows failed on more than a transport error: ${other//$'\n'/ }."
             exit 1
