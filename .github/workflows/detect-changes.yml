@@ -128,7 +128,9 @@ jobs:
             exit 0
           fi
 
-          changed_files="$(git diff --name-only "$BASE_SHA" "$HEAD_SHA")"
+          # --no-renames lists both paths of a moved file: moving one out of a
+          # surface changes that surface.
+          changed_files="$(git diff --no-renames --name-only "$BASE_SHA" "$HEAD_SHA")"
 
           echo "::group::Changed files"
           echo "$changed_files"

@@ -125,7 +125,7 @@ func check(file string, root *yaml.Node, private bool) []finding {
 		}
 		out = append(out, finding{file, line, rule, msg})
 	}
-	isAction := strings.HasSuffix(file, "action.yml") || strings.HasSuffix(file, "action.yaml")
+	isAction := !strings.HasPrefix(filepath.ToSlash(file), ".github/workflows/")
 
 	// Every step, in jobs or in a composite action.
 	var steps []*yaml.Node

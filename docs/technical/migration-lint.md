@@ -30,7 +30,7 @@ Add the job to the caller's `ci-ok` `needs` and result loop so that one required
 
 ## squawk
 
-[squawk](https://github.com/sbdchd/squawk) is Apache-2.0, written in Rust, parses SQL with its own Postgres grammar (no database needed) and exits non-zero on a violation. It is installed by [install-squawk.sh](../../scripts/migration-lint/install-squawk.sh): release **2.68.0** (2026-10-08), pinned by version and by the SHA-256 of each platform binary, verified against the digest GitHub shows for the release asset and against a download. Linux gets the static musl build, so the runner image's glibc does not matter. The release is older than the 7-day cooldown of infra ADR 0004 D5. To bump it, change `SQUAWK_VERSION` and the four digests in that script, rerun the tests, and pick a release that is at least 7 days old.
+[squawk](https://github.com/sbdchd/squawk) is Apache-2.0, written in Rust, parses SQL with its own Postgres grammar (no database needed) and exits non-zero on a violation. A value squawk refuses, such as an unknown rule name, **fails** the job with exit status 2. It is installed by [install-squawk.sh](../../scripts/migration-lint/install-squawk.sh): release **2.68.0** (2026-10-08), pinned by version and by the SHA-256 of each platform binary, verified against the digest GitHub shows for the release asset and against a download. Linux gets the static musl build, so the runner image's glibc does not matter. The release is older than the 7-day cooldown of infra ADR 0004 D5. To bump it, change `SQUAWK_VERSION` and the four digests in that script, rerun the tests, and pick a release that is at least 7 days old.
 
 The linter runs squawk with an empty `--config`, so a stray `.squawk.toml` in the caller cannot change the result: the workflow inputs are the only configuration.
 
@@ -118,7 +118,7 @@ Exit status: 0 clean, 1 findings, 2 the linter could not run (no base, no squawk
 
 ## Tests
 
-[migration-lint-test.yml](../../.github/workflows/migration-lint-test.yml) runs on every change under `scripts/migration-lint/`: ShellCheck on the installer, the unit tests with the pinned squawk, and the reusable workflow itself against a clean fixture directory. Locally:
+[ci.yml](../../.github/workflows/ci.yml) runs on every pull request and push to `main`: ShellCheck on the installer, the unit tests with the pinned squawk, and the reusable workflow itself against a clean fixture directory. Locally:
 
 ```bash
 SQUAWK=~/.local/bin/squawk python3 -I -m unittest discover -s scripts/migration-lint/tests -v

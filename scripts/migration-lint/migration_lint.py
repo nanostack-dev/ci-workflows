@@ -110,8 +110,6 @@ class Comment:
 class Statement:
     toks: List[Token]
     comments: List[Comment]
-    start: int
-    end: int
     start_line: int
     end_line: int
 
@@ -157,8 +155,6 @@ def split_statements(src: str) -> List[Statement]:
             st = Statement(
                 toks=toks,
                 comments=pending,
-                start=toks[0].off,
-                end=end,
                 start_line=lines.line(toks[0].off),
                 end_line=lines.line(max(end - 1, toks[0].off)),
             )
@@ -364,8 +360,6 @@ def hypertables_created_by(st: Statement) -> Set[str]:
 
 def requires_no_transaction(toks: Sequence[Token]) -> Optional[str]:
     """Describe why a statement cannot run in a transaction block, if it cannot."""
-    if not toks:
-        return None
     ci = parse_create_index(toks)
     if ci:
         if ci.concurrently:
@@ -395,11 +389,10 @@ class Dml:
     line: int
 
 
-_START_PREV = {";", "(", ")"}
 _BLOCK_WORDS = {"BEGIN", "THEN", "ELSE", "LOOP", "DECLARE"}
 
 
-def _dml_at(toks: Sequence[Token], i: int, base_line: int, line_of) -> Optional[Dml]:
+def _dml_at(toks: Sequence[Token], i: int, line_of) -> Optional[Dml]:
     """Parse UPDATE/DELETE at toks[i] (already known to start a DML statement)."""
     t = toks[i]
     j = i + 1
@@ -416,8 +409,6 @@ def _dml_at(toks: Sequence[Token], i: int, base_line: int, line_of) -> Optional[
                 depth += 1
             elif u.text == ")":
                 depth -= 1
-            elif u.text == ";" and depth <= 0:
-                break
             elif depth == 0 and u.is_word("SET"):
                 return Dml("UPDATE", table, True, line_of(t))
         return None
@@ -440,8 +431,6 @@ def _dml_at(toks: Sequence[Token], i: int, base_line: int, line_of) -> Optional[
                 if depth == 0:
                     break  # end of the enclosing CTE
                 depth -= 1
-            elif u.text == ";" and depth == 0:
-                break
             elif depth == 0 and u.is_word("WHERE"):
                 where_at = idx
                 break
@@ -456,8 +445,6 @@ def _dml_at(toks: Sequence[Token], i: int, base_line: int, line_of) -> Optional[
                 if depth == 0:
                     break
                 depth -= 1
-            elif u.text == ";" and depth == 0:
-                break
             elif depth == 0 and u.is_word("RETURNING"):
                 break
             cond.append(u.upper if u.kind == "word" else u.text)
@@ -473,27 +460,22 @@ def find_dml(st: Statement, line_of) -> List[Dml]:
     data-modifying CTE, or inside a DO block's body."""
     toks = st.toks
     out: List[Dml] = []
-    if not toks:
-        return out
     first = toks[0]
     if first.is_word("UPDATE", "DELETE"):
-        d = _dml_at(toks, 0, st.start_line, line_of)
+        d = _dml_at(toks, 0, line_of)
         if d:
             out.append(d)
     elif first.is_word("WITH"):
         for i in range(1, len(toks)):
             if toks[i].is_word("UPDATE", "DELETE") and toks[i - 1].text in ("(", ")"):
-                d = _dml_at(toks, i, st.start_line, line_of)
+                d = _dml_at(toks, i, line_of)
                 if d:
                     out.append(d)
     elif first.is_word("DO"):
         for t in toks:
             if t.kind != "dollar":
                 continue
-            tag = _DOLLAR_TAG.match(t.text)
-            if not tag:
-                continue
-            open_tag = tag.group(0)
+            open_tag = _DOLLAR_TAG.match(t.text).group(0)
             body = t.text[len(open_tag):]
             if body.endswith(open_tag):
                 body = body[: -len(open_tag)]
@@ -508,7 +490,7 @@ def find_dml(st: Statement, line_of) -> List[Dml]:
                         segs.append([])
                 for seg in segs:
                     if seg and seg[0].is_word("UPDATE", "DELETE"):
-                        d = _dml_at(seg, 0, body_line, lambda tk, bl=body_line, b=body: bl + b.count("\n", 0, tk.off))
+                        d = _dml_at(seg, 0, lambda tk, bl=body_line, b=body: bl + b.count("\n", 0, tk.off))
                         if d:
                             out.append(d)
     return out
@@ -647,8 +629,14 @@ def run_squawk(squawk: str, files: Sequence[str], excluded: Sequence[str], inclu
             cmd += ["--pg-version", pg_version]
         cmd += list(files)
         proc = subprocess.run(cmd, capture_output=True, text=True, check=False)
+    except OSError as err:
+        sys.stderr.write(f"Cannot run squawk: {err}\n")
+        raise SystemExit(2)
     finally:
         os.unlink(cfg.name)
+    if proc.returncode not in (0, 1):  # 1 means violations; 2 a value it refuses
+        sys.stderr.write(f"squawk failed (exit {proc.returncode}):\n{proc.stderr}\n")
+        raise SystemExit(2)
     try:
         return json.loads(proc.stdout or "[]")
     except json.JSONDecodeError:
