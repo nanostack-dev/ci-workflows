@@ -1,7 +1,9 @@
 package main
 
 import (
+	"os"
 	"os/exec"
+	"path/filepath"
 	"sort"
 	"strings"
 	"testing"
@@ -68,5 +70,26 @@ func TestTokenWithoutRetryIsFlagged(t *testing.T) {
 	}
 	if strings.Contains(out, "bad.yml:33: anonymous-github-download") {
 		t.Fatalf("a step sending GH_TOKEN was flagged anonymous:\n%s", out)
+	}
+}
+
+// The name of a workflow file does not make it a composite action.
+func TestWorkflowNamedLikeAnActionIsChecked(t *testing.T) {
+	dir := t.TempDir()
+	workflows := filepath.Join(dir, ".github", "workflows")
+	if err := os.MkdirAll(workflows, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	body := "on: push\njobs:\n  deploy:\n    runs-on: ubuntu-latest\n    steps: []\n"
+	for _, name := range []string{"deploy-action.yml", "action.yml"} {
+		if err := os.WriteFile(filepath.Join(workflows, name), []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	out, _ := run(t, dir)
+	for _, name := range []string{"deploy-action.yml", "action.yml"} {
+		if !strings.Contains(out, "/"+name+":3: job-timeout") {
+			t.Errorf("want job-timeout for %s:\n%s", name, out)
+		}
 	}
 }

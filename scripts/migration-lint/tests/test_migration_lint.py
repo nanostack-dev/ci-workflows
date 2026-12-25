@@ -125,6 +125,16 @@ class SquawkTests(unittest.TestCase):
         probe = os.path.join(CASES, "concurrently_alone.up.sql")
         ml.run_squawk(SQUAWK, [probe], list(ml.BASE_EXCLUDED_RULES), [], "18")
 
+    def test_a_value_squawk_refuses_stops_the_lint(self):
+        # Linting nothing would pass a migration nobody checked.
+        path = os.path.join(CASES, "drop_column.up.sql")
+        for option in (["--exclude-rules", "no-such-rule"], ["--pg-version", "abc"]):
+            r = subprocess.run(
+                [sys.executable, "-I", SCRIPT, "--migrations-dir", HISTORY, "--squawk", SQUAWK, *option, "--files", path],
+                capture_output=True, text=True)
+            self.assertEqual(r.returncode, 2, r.stdout)
+            self.assertIn("invalid", r.stderr)
+
     def test_extra_exclusion_silences_a_rule(self):
         path = os.path.join(CASES, "drop_column.up.sql")
         self.assertEqual(self.lint(path), ["ban-drop-column"])

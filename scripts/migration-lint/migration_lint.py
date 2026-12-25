@@ -647,8 +647,14 @@ def run_squawk(squawk: str, files: Sequence[str], excluded: Sequence[str], inclu
             cmd += ["--pg-version", pg_version]
         cmd += list(files)
         proc = subprocess.run(cmd, capture_output=True, text=True, check=False)
+    except OSError as err:
+        sys.stderr.write(f"Cannot run squawk: {err}\n")
+        raise SystemExit(2)
     finally:
         os.unlink(cfg.name)
+    if proc.returncode not in (0, 1):  # 1 means violations; 2 a value it refuses
+        sys.stderr.write(f"squawk failed (exit {proc.returncode}):\n{proc.stderr}\n")
+        raise SystemExit(2)
     try:
         return json.loads(proc.stdout or "[]")
     except json.JSONDecodeError:

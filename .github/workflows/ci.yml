@@ -1,9 +1,9 @@
 name: CI
 
-# Tests the migration linter in scripts/migration-lint: its fixtures, the
-# pinned squawk release, and the reusable workflow that runs both. The other
-# workflows here have no self-test; this one exists because the linter is code,
-# not just YAML.
+# Checks this repository's own code and workflows: ci-lint, pr-body-lint and
+# actionlint, the migration linter's fixtures with the pinned squawk, and the
+# migration-lint and pr-body-lint reusable workflows, called as a consumer
+# calls them. The other workflows here have no self-test.
 
 # Every PR and push to main. No paths filter: every job takes under a minute.
 on:
