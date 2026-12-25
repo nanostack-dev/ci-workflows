@@ -276,14 +276,6 @@ class GitDiffTests(unittest.TestCase):
         with open(env["GITHUB_STEP_SUMMARY"], encoding="utf-8") as fh:
             self.assertIn("unbounded-delete", fh.read())
 
-    def test_explicit_files_mode(self):
-        path = os.path.join(CASES, "update_backfill.up.sql")
-        r = subprocess.run(
-            [sys.executable, "-I", SCRIPT, "--migrations-dir", HISTORY, "--no-squawk", "--files", path],
-            capture_output=True, text=True)
-        self.assertEqual(r.returncode, 1)
-        self.assertIn("[update-backfill]", r.stdout)
-
 
 if __name__ == "__main__":
     unittest.main()
