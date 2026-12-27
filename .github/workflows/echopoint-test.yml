@@ -175,7 +175,7 @@ jobs:
           set -uo pipefail
           # Keep in step with run_suites.sh in the echopoint-investigation routine:
           # it checks every sample below against this regex before each run.
-          transport='Could not connect to|Connection refused by|TLS handshake|Could not resolve host|Request to [^ ]+ timed out|connection reset by peer|(dial|read|write) tcp [^ ]+: i/o timeout'
+          transport='Could not connect to|Connection refused by|TLS handshake|Could not resolve host|Request to [^ ]+ timed out|connection reset by peer|stream error: stream ID [0-9]+; [A-Z_]+; received from peer|(dial|read|write) tcp [^ ]+: i/o timeout'
           # A request net/http refused before dialing (a quoted header name, a URL
           # without a scheme) also read "Could not connect to" until runner
           # INVALID_REQUEST: a rerun fails the same way, so it is never transport.
@@ -201,6 +201,7 @@ jobs:
           Request to apidev.echopoint.dev timed out: Post "https://apidev.echopoint.dev/flows": net/http: TLS handshake timeout
           loop iteration 16 failed: Could not connect to apidev.tryanchor.dev: read: connection reset by peer
           SSE stream read error: read tcp 192.168.2.18:33436->172.64.80.1:443: read: connection reset by peer
+          SSE stream read error: stream error: stream ID 7; INTERNAL_ERROR; received from peer
           claim ephemeral Job: Post "https://api.echopoint.dev/runner/ephemeral/executions/01a1f1b7-99e7-71a8-acd0-f13a3decec2d/claim": read tcp 192.168.2.18:48938->172.64.80.1:443: read: connection reset by peer; inspect execution 01a1f1b7-99e7-71a8-acd0-f13a3decec2d before retrying
           launch flow: Post "https://api.echopoint.dev/flows/x/launch": read tcp 192.168.2.18:48938->172.64.80.1:443: i/o timeout
           SAMPLES
